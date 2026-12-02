@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-nk6_gui.py - desktop GUI for the Atomic Voyage NK6 hub ("AV - DialHub").
+dialhub_gui.py - desktop GUI for the Atomic Voyage DialHub ("AV - DialHub").
 
-Uses the protocol layer in nk6.py. Run with:  python nk6_gui.py
-(or pythonw nk6_gui.py for no console window).
+Uses the protocol layer in dialhub.py. Run with:  python dialhub_gui.py
+(or pythonw dialhub_gui.py for no console window).
 """
 
 import os
@@ -16,15 +16,15 @@ from tkinter import colorchooser, messagebox, ttk
 from serial.tools import list_ports
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import nk6  # noqa: E402
+import dialhub  # noqa: E402
 
 PAD = 6
 EFFECT_BUTTONS = ["rainbow", "flow", "press", "random", "off"]
 PRESET_COLOURS = ["red", "orange", "yellow", "green", "blue", "cyan", "purple", "white"]
 PRESET_HEX = {"red": "#ff0000", "orange": "#ffa500", "yellow": "#ffff00", "green": "#00ff00",
               "blue": "#0000ff", "cyan": "#00ffff", "purple": "#800080", "white": "#ffffff"}
-KEY_CHOICES = [""] + sorted(nk6.HID, key=lambda k: nk6.HID[k])
-MACRO_KEY_CHOICES = sorted(nk6.MACRO_KEYS, key=lambda k: nk6.MACRO_KEYS[k])
+KEY_CHOICES = [""] + sorted(dialhub.HID, key=lambda k: dialhub.HID[k])
+MACRO_KEY_CHOICES = sorted(dialhub.MACRO_KEYS, key=lambda k: dialhub.MACRO_KEYS[k])
 
 
 class Worker:
@@ -72,7 +72,7 @@ class App:
         self.root = root
         self.dev = None
         self.busy = 0
-        root.title("NK6 Control")
+        root.title("DialHub Control")
         root.minsize(640, 520)
         self.worker = Worker(root)
         self.worker.default_error = self.show_error
@@ -124,7 +124,7 @@ class App:
         self.worker.submit(lambda: fn(dev), done, failed)
 
     def show_error(self, err):
-        messagebox.showerror("NK6", str(err), parent=self.root)
+        messagebox.showerror("DialHub", str(err), parent=self.root)
 
     # ------------------------------------------------------------------
     # connection
@@ -145,20 +145,20 @@ class App:
         ports = list_ports.comports()
         self._ports = {}
         values = []
-        nk6_entry = None
+        hub_entry = None
         for p in ports:
             text = f"{p.device} — {p.description}"
-            if (p.vid, p.pid) == (nk6.VID, nk6.PID):
-                text += "  (NK6)"
-                nk6_entry = text
+            if (p.vid, p.pid) == (dialhub.VID, dialhub.PID):
+                text += "  (DialHub)"
+                hub_entry = text
             self._ports[text] = p.device
             values.append(text)
         self.port_box["values"] = values
-        if nk6_entry:
-            self.port_var.set(nk6_entry)
+        if hub_entry:
+            self.port_var.set(hub_entry)
         elif values and self.port_var.get() not in values:
             self.port_var.set(values[0])
-        return nk6_entry
+        return hub_entry
 
     def auto_connect(self):
         if self.refresh_ports():
@@ -183,7 +183,7 @@ class App:
             self.status.set("Not connected")
             self.show_error(e)
 
-        self.worker.submit(lambda: nk6.NK6(port), opened, failed)
+        self.worker.submit(lambda: dialhub.DialHub(port), opened, failed)
 
     def disconnect(self):
         dev, self.dev = self.dev, None
@@ -288,10 +288,10 @@ class App:
 
     def apply_effect(self, name):
         self.run(f"Setting effect '{name}'",
-                 lambda d: (d.set_effect(nk6.EFFECTS[name]), d.light_effect())[1], self._show_effect)
+                 lambda d: (d.set_effect(dialhub.EFFECTS[name]), d.light_effect())[1], self._show_effect)
 
     def _show_effect(self, eff):
-        self.effect_var.set(nk6.EFFECT_NAMES.get(eff, str(eff)) if eff is not None else "—")
+        self.effect_var.set(dialhub.EFFECT_NAMES.get(eff, str(eff)) if eff is not None else "—")
 
     def _slider_moved(self, var):
         var.set(round(float(var.get())))
@@ -324,10 +324,10 @@ class App:
         left.pack(side="left", fill="y")
         self.key_var = tk.StringVar(value="button1")
         self.key_summary = {}
-        for name in nk6.KEYS:
+        for name in dialhub.KEYS:
             f = ttk.Frame(left)
             f.pack(fill="x", pady=2)
-            ttk.Radiobutton(f, text=nk6.KEY_LABELS[name], variable=self.key_var, value=name,
+            ttk.Radiobutton(f, text=dialhub.KEY_LABELS[name], variable=self.key_var, value=name,
                             command=self.load_mapping, width=11).pack(side="left")
             lbl = ttk.Label(f, text="", foreground="#555", width=22)
             lbl.pack(side="left")
@@ -343,7 +343,7 @@ class App:
         self.map_tabs.add(f, text="Function")
         ttk.Label(f, text="Media / system function:").pack(anchor="w")
         self.func_var = tk.StringVar(value="play-pause")
-        ttk.Combobox(f, textvariable=self.func_var, values=list(nk6.FUNCTIONS),
+        ttk.Combobox(f, textvariable=self.func_var, values=list(dialhub.FUNCTIONS),
                      state="readonly", width=24).pack(anchor="w", pady=PAD)
 
         # key combo
@@ -352,7 +352,7 @@ class App:
         mods = ttk.Frame(f)
         mods.pack(anchor="w")
         self.mod_vars = {}
-        for i, m in enumerate(nk6.MODIFIERS):
+        for i, m in enumerate(dialhub.MODIFIERS):
             v = tk.BooleanVar()
             self.mod_vars[m] = v
             ttk.Checkbutton(mods, text=m, variable=v).grid(row=i // 4, column=i % 4, sticky="w", padx=(0, PAD))
@@ -378,7 +378,7 @@ class App:
         self.map_tabs.add(f, text="Mouse")
         ttk.Label(f, text="Mouse action:").pack(anchor="w")
         self.mouse_var = tk.StringVar(value="left-click")
-        ttk.Combobox(f, textvariable=self.mouse_var, values=list(nk6.MOUSE_ACTIONS),
+        ttk.Combobox(f, textvariable=self.mouse_var, values=list(dialhub.MOUSE_ACTIONS),
                      state="readonly", width=24).pack(anchor="w", pady=PAD)
 
         # macro
@@ -386,8 +386,8 @@ class App:
         self.map_tabs.add(f, text="Macro")
         self._build_macro_editor(f)
 
-        self.map_tab_for_type = {nk6.MAP_FUNCTION: 0, nk6.MAP_COMBO: 1, nk6.MAP_TEXT: 2,
-                                 nk6.MAP_MOUSE: 3, nk6.MAP_MACRO: 4}
+        self.map_tab_for_type = {dialhub.MAP_FUNCTION: 0, dialhub.MAP_COMBO: 1, dialhub.MAP_TEXT: 2,
+                                 dialhub.MAP_MOUSE: 3, dialhub.MAP_MACRO: 4}
 
         btns = ttk.Frame(right)
         btns.pack(fill="x", pady=(PAD, 0))
@@ -456,53 +456,53 @@ class App:
         steps = []
         for item in self.macro_tree.get_children():
             key, act, delay = self.macro_tree.item(item, "values")
-            steps.append((nk6.MACRO_KEYS[key], act == "down", int(delay)))
+            steps.append((dialhub.MACRO_KEYS[key], act == "down", int(delay)))
         return steps
 
     def current_key(self):
-        return nk6.KEYS[self.key_var.get()]
+        return dialhub.KEYS[self.key_var.get()]
 
     def load_mapping(self):
         if not self.dev:
             return
         name = self.key_var.get()
-        key = nk6.KEYS[name]
-        self.run(f"Reading {nk6.KEY_LABELS[name]}", lambda d: d.key_mapping(key),
+        key = dialhub.KEYS[name]
+        self.run(f"Reading {dialhub.KEY_LABELS[name]}", lambda d: d.key_mapping(key),
                  lambda m: self._show_mapping(name, m))
 
     def _show_mapping(self, name, mapping):
         kind, value = mapping
-        self.key_summary[name].config(text=nk6.describe_mapping(kind, value)[:30])
+        self.key_summary[name].config(text=dialhub.describe_mapping(kind, value)[:30])
         if name != self.key_var.get():
             return
         if kind in self.map_tab_for_type:
             self.map_tabs.select(self.map_tab_for_type[kind])
-        if kind == nk6.MAP_FUNCTION:
-            self.func_var.set(nk6.FUNCTION_NAMES.get(value, str(value)))
-        elif kind == nk6.MAP_COMBO:
+        if kind == dialhub.MAP_FUNCTION:
+            self.func_var.set(dialhub.FUNCTION_NAMES.get(value, str(value)))
+        elif kind == dialhub.MAP_COMBO:
             mods, keys = value
             for m, v in self.mod_vars.items():
                 v.set(m in mods)
             for i, v in enumerate(self.combo_keys):
                 v.set(keys[i] if i < len(keys) else "")
-        elif kind == nk6.MAP_TEXT:
+        elif kind == dialhub.MAP_TEXT:
             self.text_var.set(value)
-        elif kind == nk6.MAP_MOUSE:
-            self.mouse_var.set(nk6.MOUSE_NAMES.get(value, str(value)))
-        elif kind == nk6.MAP_MACRO:
+        elif kind == dialhub.MAP_MOUSE:
+            self.mouse_var.set(dialhub.MOUSE_NAMES.get(value, str(value)))
+        elif kind == dialhub.MAP_MACRO:
             self.macro_tree.delete(*self.macro_tree.get_children())
             for code, pressed, delay in value:
-                self.macro_tree.insert("", "end", values=(nk6.MACRO_KEY_NAMES.get(code, str(code)),
+                self.macro_tree.insert("", "end", values=(dialhub.MACRO_KEY_NAMES.get(code, str(code)),
                                                           "down" if pressed else "up", delay))
-        self.map_note.config(text=f"Currently: {nk6.MAP_TYPE_NAMES.get(kind, kind)}")
+        self.map_note.config(text=f"Currently: {dialhub.MAP_TYPE_NAMES.get(kind, kind)}")
 
     def apply_mapping(self):
         name = self.key_var.get()
-        key = nk6.KEYS[name]
+        key = dialhub.KEYS[name]
         tab = self.map_tabs.index(self.map_tabs.select())
         try:
             if tab == 0:
-                func = nk6.FUNCTIONS[self.func_var.get()]
+                func = dialhub.FUNCTIONS[self.func_var.get()]
                 fn = lambda d: d.set_key_function(key, func)
             elif tab == 1:
                 keys = [m for m, v in self.mod_vars.items() if v.get()] + \
@@ -517,7 +517,7 @@ class App:
                     raise ValueError("Text must be 1-50 characters.")
                 fn = lambda d: d.set_key_text(key, text)
             elif tab == 3:
-                action = nk6.MOUSE_ACTIONS[self.mouse_var.get()]
+                action = dialhub.MOUSE_ACTIONS[self.mouse_var.get()]
                 fn = lambda d: d.set_key_mouse(key, action)
             else:
                 steps = self.macro_steps()
@@ -530,7 +530,7 @@ class App:
         except (ValueError, KeyError) as e:
             self.show_error(e)
             return
-        self.run(f"Updating {nk6.KEY_LABELS[name]}", lambda d: (fn(d), d.key_mapping(key))[1],
+        self.run(f"Updating {dialhub.KEY_LABELS[name]}", lambda d: (fn(d), d.key_mapping(key))[1],
                  lambda m: self._show_mapping(name, m))
 
     # ------------------------------------------------------------------
@@ -558,7 +558,7 @@ class App:
         self._dw(ttk.Spinbox(sleep, from_=1, to=60, textvariable=self.sleep_min, width=4)).pack(side="left", padx=4)
         ttk.Label(sleep, text="minutes").pack(side="left")
         self._dw(ttk.Button(sleep, text="Apply", command=self.apply_sleep)).pack(side="left", padx=PAD * 2)
-        ttk.Label(tab, text="The vendor app hides the sleep setting for the NK6, so it may have no visible effect.",
+        ttk.Label(tab, text="The vendor app hides the sleep setting for the DialHub, so it may have no visible effect.",
                   foreground="#555", wraplength=560).pack(anchor="w")
 
         reset = ttk.LabelFrame(tab, text="Factory reset", padding=PAD)
@@ -607,7 +607,7 @@ class App:
             data = {"port": d.port, "type": d.device_type(), "fw": d.firmware(),
                     "effect": d.light_effect(), "bs": d.brightness_speed(),
                     "sleep": d.sleep_settings(), "keys": {}}
-            for name, key in nk6.KEYS.items():
+            for name, key in dialhub.KEYS.items():
                 data["keys"][name] = d.key_mapping(key)
             return data
 

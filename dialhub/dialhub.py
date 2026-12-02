@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-nk6.py - local control for the Atomic Voyage NK6 hub ("AV - DialHub").
+dialhub.py - local control for the Atomic Voyage DialHub ("AV - DialHub"),
+the volume knob with three buttons and RGB lighting.
 
-The NK6's controller enumerates as USB VID 1209 / PID C550 ("DialHub") and
-exposes a USB CDC serial port. The vendor web app (keyboard.atomicvoyage.com)
+The DialHub enumerates as USB VID 1209 / PID C550 and exposes a USB CDC
+serial port. The vendor web app (keyboard.atomicvoyage.com)
 talks to it with Web Serial at 921600 8N1 using a small binary protocol,
 re-implemented here so you don't need the browser.
 
@@ -15,7 +16,7 @@ Set-commands reply with the same <cmd> and 0x77 ('w') meaning OK.
 
 Requires: pip install pyserial
 Close the web app (or any other program holding the port) before using this.
-The GUI is in nk6_gui.py.
+The GUI is in dialhub_gui.py.
 """
 
 import argparse
@@ -33,7 +34,7 @@ DEVICE_TYPES = {1: "AV - Keyboard III", 2: "MX2KEY", 3: "EM-PAD", 4: "EM-PAD II"
                 11: "EM-OKHUB", 12: "EM-TouchFish II", 13: "EM-MIX8KEY", 14: "AV - DialHub"}
 VERSION_PREFIX = {102: "TF3", 115: "GK2"}
 
-# Physical controls on the NK6/DialHub, by the key numbers the firmware uses.
+# Physical controls on the DialHub, by the key numbers the firmware uses.
 KEYS = {"button1": 1, "button2": 2, "button3": 3,
         "dial-press": 19, "dial-left": 22, "dial-right": 23}
 KEY_LABELS = {"button1": "Button 1", "button2": "Button 2", "button3": "Button 3",
@@ -98,7 +99,7 @@ MACRO_CHUNK = 57         # data bytes per macro frame
 MACRO_MAX_STEPS = 200     # sanity cap; firmware limit is unknown
 
 
-class NK6Error(Exception):
+class DialHubError(Exception):
     pass
 
 
@@ -120,17 +121,17 @@ def find_port():
     return None
 
 
-class NK6:
+class DialHub:
     def __init__(self, port=None, verbose=False):
         port = port or find_port()
         if not port:
-            raise NK6Error("NK6 not found (looking for USB 1209:C550). Is it plugged in?")
+            raise DialHubError("DialHub not found (looking for USB 1209:C550). Is it plugged in?")
         self.verbose = verbose
         self._last_io = 0.0
         try:
             self.ser = serial.Serial(port, BAUD, timeout=0.1)
         except serial.SerialException as e:
-            raise NK6Error(f"Could not open {port}: {e}\n"
+            raise DialHubError(f"Could not open {port}: {e}\n"
                            "(Close the web app or any other program using the port.)") from e
         self.ser.reset_input_buffer()
 
@@ -200,9 +201,9 @@ class NK6:
 
     def _expect_ok(self, resp, cmd, ok_index):
         if resp is None:
-            raise NK6Error(f"no reply to command 0x{cmd:02X}")
+            raise DialHubError(f"no reply to command 0x{cmd:02X}")
         if len(resp) <= ok_index or resp[ok_index] != OK:
-            raise NK6Error(f"device rejected command 0x{cmd:02X}: {resp.hex(' ')}")
+            raise DialHubError(f"device rejected command 0x{cmd:02X}: {resp.hex(' ')}")
         return resp
 
     def set_cmd(self, cmd, *payload, ok_index=3):
@@ -266,7 +267,7 @@ class NK6:
         """
         r = self.request(0x03, layer, key)
         if not r:
-            raise NK6Error("no reply to key query")
+            raise DialHubError("no reply to key query")
         kind = r[-3]
         if kind == MAP_FUNCTION:
             return kind, r[5]
@@ -283,7 +284,7 @@ class NK6:
     def key_combo(self, key, layer=1):
         r = self.request(0x02, layer, key)
         if not r:
-            raise NK6Error("no reply to key-combo query")
+            raise DialHubError("no reply to key-combo query")
         mods = [name for name, bit in MODIFIERS.items() if r[5] & (1 << bit)]
         keys = [HID_NAMES.get(c, str(c)) for c in r[7:13] if c]
         return mods, keys
@@ -291,13 +292,13 @@ class NK6:
     def key_text(self, key, layer=1):
         r = self.request(0x04, layer, key)
         if not r:
-            raise NK6Error("no reply to text query")
+            raise DialHubError("no reply to text query")
         return bytes(r[5:-2]).decode("ascii", "replace")
 
     def key_mouse(self, key, layer=1):
         r = self.request(0x05, layer, key)
         if not r:
-            raise NK6Error("no reply to mouse query")
+            raise DialHubError("no reply to mouse query")
         return r[5]
 
     def key_macro(self, key, layer=1):
@@ -309,7 +310,7 @@ class NK6:
         while True:
             r = self._wait_for(0x06)
             if r is None:
-                raise NK6Error("no reply to macro query")
+                raise DialHubError("no reply to macro query")
             data += r[7:-2] if first else r[5:-2]
             first = False
             if r[2] <= 64:          # a full-length frame means more follow
@@ -381,7 +382,7 @@ class NK6:
                 if r is not None and len(r) > 5 and r[5] == OK:
                     break
             else:
-                raise NK6Error(f"macro frame {i + 1}/{len(chunks)} was not accepted")
+                raise DialHubError(f"macro frame {i + 1}/{len(chunks)} was not accepted")
 
     # ---- reset ---------------------------------------------------------
     def factory_reset(self):
@@ -455,7 +456,7 @@ def key_arg(s):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Control an Atomic Voyage NK6 / DialHub over USB serial.")
+    ap = argparse.ArgumentParser(description="Control an Atomic Voyage DialHub over USB serial.")
     ap.add_argument("--port", help="serial port (default: auto-detect 1209:C550)")
     ap.add_argument("-v", "--verbose", action="store_true", help="print raw frames")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -508,13 +509,13 @@ def main():
 
     if args.cmd == "ports":
         for p in list_ports.comports():
-            tag = "  <-- NK6" if (p.vid, p.pid) == (VID, PID) else ""
+            tag = "  <-- DialHub" if (p.vid, p.pid) == (VID, PID) else ""
             print(f"{p.device}\t{p.description}{tag}")
         return
 
     try:
-        dev = NK6(args.port, args.verbose)
-    except NK6Error as e:
+        dev = DialHub(args.port, args.verbose)
+    except DialHubError as e:
         sys.exit(str(e))
     try:
         if args.cmd == "info":
@@ -566,7 +567,7 @@ def main():
             print("factory keymap, rainbow, brightness/speed 50")
         if args.cmd != "info":
             print("ok")
-    except (NK6Error, ValueError) as e:
+    except (DialHubError, ValueError) as e:
         sys.exit(f"error: {e}")
     finally:
         dev.close()
